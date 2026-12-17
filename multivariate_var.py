@@ -20,6 +20,7 @@ data.columns = ["Tarih", "PM10", "SO2", "NO2", "NOX", "NO"]
 data["Tarih"] = pd.to_datetime(data["Tarih"], errors="coerce")
 data = data.dropna()
 data.set_index("Tarih", inplace=True)
+data.sort_index(inplace=True)
 
 print("Veri setinin ilk 5 satırı:")
 print(data.head())
@@ -41,7 +42,7 @@ model = VAR(train)
 
 # Maksimum 15 gecikmeye kadar dene
 lag_order_results = model.select_order(maxlags=15)
-selected_lag = lag_order_results.aic
+selected_lag = max(1, int(lag_order_results.aic))
 print(f"\nSeçilen lag (AIC'ye göre): {selected_lag}")
 
 # Modeli eğit
