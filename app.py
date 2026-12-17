@@ -24,6 +24,7 @@ def load_univariate_data():
     df["Tarih"] = pd.to_datetime(df["Tarih"], errors="coerce")
     df = df.dropna()
     df.set_index("Tarih", inplace=True)
+    df.sort_index(inplace=True)
     return df
 
 
@@ -41,6 +42,7 @@ def load_multivariate_data():
     data["Tarih"] = pd.to_datetime(data["Tarih"], errors="coerce")
     data = data.dropna()
     data.set_index("Tarih", inplace=True)
+    data.sort_index(inplace=True)
     return data
 
 
@@ -109,20 +111,21 @@ if model_type == "Prophet (Tek Değişkenli)":
         future = model.make_future_dataframe(periods=horizon)
         forecast = model.predict(future)
 
-        # Performans (eğitim dönemi üzerinden)
-        merged = df_prophet.merge(
-            forecast[["ds", "yhat"]],
-            on="ds",
-            how="left"
-        )
+        # Chronological holdout, independent from the full-data future forecast.
+        cut = int(len(df_uni) * 0.8)
+        holdout_model, _ = fit_prophet(df_uni.iloc[:cut])
+        test = df_prophet.iloc[cut:]
+        merged = test.merge(holdout_model.predict(test[["ds"]])[["ds", "yhat"]], on="ds")
+        baseline_rmse = np.sqrt(mean_squared_error(merged["y"], np.full(len(merged), df_prophet.iloc[cut-1]["y"])))
         y_true = merged["y"].values
         y_pred = merged["yhat"].values
 
         rmse = np.sqrt(mean_squared_error(y_true, y_pred))
         mape = mean_absolute_percentage_error(y_true, y_pred) * 100
 
-        st.subheader("Model Performansı (Eğitim Dönemi - Prophet)")
+        st.subheader("Model Performansı (Son %20 Test Dönemi - Prophet)")
         st.write(f"**RMSE:** {rmse:.2f}")
+        st.write(f"**Persistence baseline RMSE:** {baseline_rmse:.2f}")
         st.write(f"**MAPE:** {mape:.2f}%")
 
         # Tahmin grafiği
@@ -201,7 +204,7 @@ else:
         # VAR modeli
         model = VAR(train)
         lag_order_results = model.select_order(maxlags=15)
-        selected_lag = lag_order_results.aic
+        selected_lag = max(1, int(lag_order_results.aic))
         st.write(f"Seçilen gecikme (lag, AIC'ye göre): **{selected_lag}**")
 
         var_model = model.fit(selected_lag)
