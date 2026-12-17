@@ -26,6 +26,7 @@ df = df.dropna()
 
 # Tarihi index yap
 df.set_index("Tarih", inplace=True)
+df.sort_index(inplace=True)
 
 print("\nİlk 5 satır:")
 print(df.head())
@@ -71,11 +72,12 @@ plt.show(block=False)
 # -----------------------------
 # 5) MODEL DEĞERLENDİRME (RMSE / MAPE)
 # -----------------------------
-merged = df_prophet.merge(
-    forecast[["ds", "yhat"]],
-    on="ds",
-    how="left"
-)
+cut = int(len(df_prophet) * 0.8)
+train, test = df_prophet.iloc[:cut], df_prophet.iloc[cut:]
+validation_model = Prophet(yearly_seasonality=True, weekly_seasonality=True, daily_seasonality=False)
+validation_model.fit(train)
+merged = test.merge(validation_model.predict(test[["ds"]])[["ds", "yhat"]], on="ds")
+print("Chronological holdout: final 20%")
 
 y_true = merged["y"].values
 y_pred = merged["yhat"].values
